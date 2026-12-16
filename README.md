@@ -1,46 +1,18 @@
-# FridgeMate – kostenloser iPhone-PWA-Prototyp
+# FridgeMate 1.0
 
-## Enthaltene Funktionen
-- Lebensmittel hinzufügen, bearbeiten und löschen
-- Lagerorte: Kühlschrank, Gefrierschrank, Vorratsschrank
-- Menge, MHD/Verbrauchsdatum und Notiz
-- Sortierung nach frühestem Datum
-- Filter und Suche
-- Lokale Speicherung mit IndexedDB
-- Grundlegender Offline-Cache (Service Worker)
-- Kamera-Scanner-Versuch über die native `BarcodeDetector`-API, falls vom Browser unterstützt
+## Auf deinem iPhone aktualisieren
+1. ZIP in „Dateien“ antippen. Im entpackten Ordner liegen alle Dateien auf einer Ebene.
+2. https://github.com/sawusxhka/fridgemate öffnen. Auf main unter Code → Add file → Upload files alle enthaltenen Dateien gemeinsam auswählen. Im Hauptordner die gleichnamigen Dateien ersetzen und mit Commit changes bestätigen. Falls die Schaltfläche fehlt, in Safari die Desktop-Website anfordern. Pages bleibt auf main und / (root).
+3. Nach erfolgreichem Pages-Build die bisherige App bei bestehender Internetverbindung öffnen. Kurz warten, vollständig schließen und erneut öffnen. Das neue Erkennungsmerkmal ist „Mit Kamera scannen“. Die App und ihre Websitedaten zum Aktualisieren nicht löschen. Alte Einträge bleiben bei gleichem Speicherbereich in FridgeMateDB, foods, Version 1. Keine Sicherung oder Synchronisierung. Safari und die Home-Bildschirm-App können getrennte Daten haben.
+4. Bei einer Erstinstallation https://sawusxhka.github.io/fridgemate/ in Safari öffnen → Teilen → Zum Home-Bildschirm → Als Web-App öffnen → Hinzufügen.
 
-## Noch nicht enthalten
-- Automatische Produktnamen-Auflösung aus Barcode-Nummern (dafür wäre eine Produktdatenbank-Anbindung nötig)
-- OCR-Erkennung des MHD vom Verpackungsfoto
-- Verlässliche Hintergrund-Erinnerungen/Push
-- Synchronisierung zwischen Geräten und Backup
+## Scannen
+„Mit Kamera scannen“ antippen und die Rückkamera erlauben. Barcode waagerecht zeigen, bis „2 / 2“ erscheint. Dann nur das vollständige Datum in den Rahmen halten. Für Ruhe und gutes Licht sorgen. Je zwei gleiche Lesungen übernehmen den Vorschlag. TT.MM.JJJJ oder TT.MM.JJ mit Punkt, Schrägstrich oder Bindestrich, zweistellige Jahreszahlen als 20xx. Keine automatische Deutung von Monat/Jahr, Produktionsdatum, Chargennummer oder Datumsart. Auch falsche Werte können zweimal erkannt werden. Bei mehreren Daten nur das gewünschte zeigen.
+Vor Speichern Name, Menge, Lagerort, Datum und Datumsart kontrollieren. Beim ersten Scan sind MHD und Kühlschrank voreingestellt, wenn kein Lagerfilter aktiv ist. „Zu verbrauchen bis“ bei Bedarf ausdrücklich wählen. Fehlende Angaben ergänzen. Mit „Direkt zum Datum“ oder „Datum selbst eintragen“ Schritte überspringen. Über den Stift ändern oder löschen.
 
-## Kostenlos über GitHub Pages veröffentlichen
-1. Lege unter https://github.com ein kostenloses Konto an oder melde dich an.
-2. Erstelle ein neues Repository, z. B. `fridgemate`.
-3. Lade alle Dateien aus diesem Ordner in das Repository hoch (nicht den ZIP-Ordner selbst).
-4. Öffne im Repository **Settings → Pages**.
-5. Unter **Build and deployment** wähle **Deploy from a branch**.
-6. Wähle Branch `main` und Ordner `/ (root)`, dann **Save**.
-7. Warte, bis GitHub Pages eine Adresse anzeigt, etwa `https://DEIN-NAME.github.io/fridgemate/`.
-8. Öffne diese Adresse in Safari auf dem iPhone.
+## Daten und Grenzen
+Kamerabilder werden lokal verarbeitet. Für unbekannte EAN-8, EAN-13 und UPC-A wird die Nummer an https://world.openfoodfacts.org gesendet. Der Dienst sieht dabei auch die IP-Adresse. Produktdaten von Open Food Facts und Mitwirkenden, ODbL https://opendatacommons.org/licenses/odbl/1-0/ . Keine Gewähr für richtige oder vollständige Daten. Für Wiederholungsscans merkt sich die App zu jedem gespeicherten Barcode lokal Name, Menge, Lagerort und Datumsart, auch nach Löschen des Bestandseintrags. Kein Datum wird hierfür gespeichert.
+Offline nach erfolgreichem Laden und Caching aller App-Dateien nutzbar, soweit iOS den lokalen Speicher behält. Neue Produktabfragen brauchen Internet. Keine Hintergrundalarme. Kamera erfordert HTTPS und Berechtigung. Bei unleserlichen Aufdrucken manuell eintragen.
 
-## Auf dem iPhone installieren
-1. Öffne die veröffentlichte HTTPS-Adresse in **Safari**.
-2. Tippe auf **Teilen**.
-3. Wähle **Zum Home-Bildschirm**.
-4. Aktiviere bei Bedarf **Als Web-App öffnen** und tippe auf **Hinzufügen**.
-
-## Wichtige iPhone-Hinweise
-- Kamera-Zugriff benötigt HTTPS und eine Nutzeraktion. `BarcodeDetector` ist nicht in allen Safari-/iOS-Versionen verfügbar. Wenn nicht unterstützt, bleibt das manuelle Erfassen möglich.
-- Der Service Worker cached die App-Dateien. Die erste Nutzung muss online erfolgen; externe Schriftarten können offline fehlen.
-- Daten liegen im Browser-Speicher dieses Geräts. Löschen der Website-Daten oder Entfernen der Web-App kann lokale Daten gefährden. Es gibt noch keinen Export/Cloud-Backup.
-- iOS-Web-Apps können lokale Benachrichtigungen je nach Version und Installation unterstützen, aber diese erste Version plant keine zuverlässigen Hintergrundalarme. Bitte regelmäßig öffnen.
-- Ein MHD bedeutet nicht automatisch, dass ein Lebensmittel am Folgetag verdorben ist. Verbrauchsdatum („zu verbrauchen bis“) ist sicherheitsrelevanter. Lagerhinweise beachten.
-
-## Lokal testen
-Für Service Worker und Kamera muss die App über HTTPS oder einen lokalen Entwicklungsserver laufen. `file://` ist nicht ausreichend. Du kannst z. B. GitHub Pages verwenden.
-
-## Datenschutz
-Es gibt keine Anmeldung und keinen eigenen Server. Lebensmittel-Daten werden lokal in IndexedDB gespeichert. Die Google Fonts im CSS werden online von Google geladen; für vollständig lokale Nutzung kannst du den `@import` in `styles.css` entfernen. Danach nutzt die App Systemschriften.
+## Mitgelieferte Software
+Apache License 2.0 siehe LICENSE.txt. Unveränderte Builds von @zxing/library 0.21.3 (index.min.js, ZXing contributors), tesseract.js 5.1.1 (tesseract.min.js und worker.min.js, Tesseract.js contributors), tesseract.js-core 5.1.1 (tesseract-core-lstm.wasm.js), @tesseract.js-data/eng 1.0.0 (eng.traineddata.gz, 4.0.0_best_int). Quellen https://github.com/zxing-js/library und https://github.com/naptha/tesseract.js sowie https://github.com/tesseract-ocr/tessdata_fast .

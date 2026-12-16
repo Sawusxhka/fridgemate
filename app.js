@@ -27,7 +27,7 @@ function storeRequest(mode, action, item) {
     const tx = db.transaction(STORE, mode);
     const store = tx.objectStore(STORE);
     const req = action === "all" ? store.getAll() : action === "delete" ? store.delete(item) : store.put(item);
-    req.onsuccess = () => resolve(req.result);
+    tx.oncomplete = () => resolve(req.result); tx.onabort = () => reject(tx.error);
     req.onerror = () => reject(req.error);
   });
 }
@@ -46,7 +46,7 @@ function daysUntil(dateString) {
 }
 function dateLabel(dateString) {
   const days = daysUntil(dateString);
-  if (days < 0) return `Seit ${Math.abs(days)} ${Math.abs(days) === 1 ? "Tag" : "Tagen"} abgelaufen`;
+  if (days < 0) return `Seit ${Math.abs(days)} ${Math.abs(days) === 1 ? "Tag" : "Tagen"} überschritten`;
   if (days === 0) return "Heute fällig";
   if (days === 1) return "Morgen fällig";
   return `In ${days} Tagen fällig`;
@@ -57,7 +57,7 @@ function urgencyClass(dateString) {
 }
 function emojiFor(name) {
   const n = name.toLowerCase();
-  const map = [["milch","🥛"],["käse","🧀"],["joghurt","🥣"],["butter","🧈"],["ei","🥚"],["apfel","🍎"],["banane","🍌"],["tomate","🍅"],["paprika","🫑"],["gurke","🥒"],["salat","🥬"],["brot","🍞"],["fleisch","🥩"],["hähn","🍗"],["fisch","🐟"],["pizza","🍕"],["saft","🧃"],["wasser","💧"],["nudel","🍝"],["reis","🍚"],["erdbeer","🍓"],["traube","🍇"]];
+  const map = [["milch","🥛"],["käse","🧀"],["joghurt","🥣"],["butter","🧈"],["eier","🥚"],["apfel","🍎"],["banane","🍌"],["tomate","🍅"],["paprika","🫑"],["gurke","🥒"],["salat","🥬"],["brot","🍞"],["fleisch","🥩"],["hähn","🍗"],["fisch","🐟"],["pizza","🍕"],["saft","🧃"],["wasser","💧"],["nudel","🍝"],["reis","🍚"],["erdbeer","🍓"],["traube","🍇"]];
   return (map.find(([key]) => n.includes(key)) || [null,"🍽️"])[1];
 }
 function locationEmoji(location) {
@@ -92,7 +92,7 @@ async function render() {
       <div class="food-main">
         <div class="food-title">${escapeHTML(food.name)}</div>
         <div class="food-meta">${locationEmoji(food.location)} ${escapeHTML(food.location)}${quantity}${note}</div>
-        <div class="food-date ${urgency}">${dateLabel(food.expiry)}</div>
+        <div class="food-date ${urgency}">${escapeHTML(food.kind||"Datum")} · ${food.expiry.split("-").reverse().join(".")} · ${dateLabel(food.expiry)}</div>
       </div>
       <div class="card-actions">
         <button class="small-action" data-edit="${escapeHTML(food.id)}" aria-label="Bearbeiten">✎</button>
@@ -104,12 +104,12 @@ async function render() {
 function resetForm() {
   foodForm.reset(); $("foodId").value = ""; $("dialogTitle").textContent = "Hinzufügen";
   $("deleteBtn").classList.add("hidden"); $("foodLocation").value = "Kühlschrank";
-  $("foodDate").value = new Date().toISOString().slice(0,10);
+  $("foodDate").value = ""; $("ean").value=""; $("origin").textContent=""; $("kind").value="Bitte prüfen"; $("foodLocation").value=activeLocation==="Alle"?"Kühlschrank":activeLocation;
 }
 function addFood() { resetForm(); foodDialog.showModal(); setTimeout(() => $("foodName").focus(), 100); }
 async function editFood(id) {
   const food = (await getFoods()).find(f => f.id === id); if (!food) return;
-  $("foodId").value = food.id; $("foodName").value = food.name; $("foodQuantity").value = food.quantity || "";
+  resetForm(); $("kind").value=food.kind||"Bitte prüfen"; $("ean").value=food.ean||""; $("foodId").value = food.id; $("foodName").value = food.name; $("foodQuantity").value = food.quantity || "";
   $("foodLocation").value = food.location; $("foodDate").value = food.expiry; $("foodNote").value = food.note || "";
   $("dialogTitle").textContent = "Bearbeiten"; $("deleteBtn").classList.remove("hidden"); foodDialog.showModal();
 }
@@ -117,11 +117,11 @@ foodForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const id = $("foodId").value || (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`);
   const existing = (await getFoods()).find(f => f.id === id);
-  const food = { id, name: $("foodName").value.trim(), quantity: $("foodQuantity").value.trim(),
+  const food = { id, kind:$("kind").value, ean:$("ean").value, name: $("foodName").value.trim(), quantity: $("foodQuantity").value.trim(),
     location: $("foodLocation").value, expiry: $("foodDate").value, note: $("foodNote").value.trim(),
     createdAt: existing?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() };
   if (!food.name || !food.expiry) return;
-  await saveFood(food); foodDialog.close(); await render(); showToast("Lebensmittel gespeichert");
+  if(food.kind==="Bitte prüfen"){alert("Bitte MHD oder Verbrauchsdatum auswählen.");return} try{await saveFood(food)}catch{alert("Speichern fehlgeschlagen. Prüfe den freien Speicher.");return} if(food.ean) remember(food); foodDialog.close(); await render(); showToast("Lebensmittel gespeichert");
 });
 $("deleteBtn").addEventListener("click", async () => {
   const id = $("foodId").value; if (!id) return;
@@ -145,49 +145,6 @@ $("closeTips").addEventListener("click", () => $("tipsDialog").close());
 $("closeTips2").addEventListener("click", () => $("tipsDialog").close());
 $("homeNav").addEventListener("click", () => { activeLocation = "Alle"; $("searchInput").value = ""; $("locationFilters").querySelectorAll(".filter").forEach(b => b.classList.toggle("active", b.dataset.location === "Alle")); render(); });
 
-let scanStream = null;
-let scanTimer = null;
-async function stopScanner() {
-  clearTimeout(scanTimer);
-  if (scanStream) scanStream.getTracks().forEach(track => track.stop());
-  scanStream = null; $("scannerVideo").srcObject = null;
-  if ($("scannerDialog").open) $("scannerDialog").close();
-}
-$("scanBtn").addEventListener("click", () => {
-  $("scannerStatus").textContent = ("BarcodeDetector" in window) ? "Bereit zum Scannen." : "Dein Browser unterstützt die native Barcode-Erkennung nicht. Du kannst den Scanner trotzdem öffnen, sofern eine kompatible Bibliothek später ergänzt wird.";
-  $("scannerDialog").showModal();
-});
-$("closeScanner").addEventListener("click", stopScanner);
-$("stopScanner").addEventListener("click", stopScanner);
-$("startScanner").addEventListener("click", async () => {
-  if (!navigator.mediaDevices?.getUserMedia) { $("scannerStatus").textContent = "Kamerazugriff ist hier nicht verfügbar. Öffne die App über eine HTTPS-Adresse in Safari."; return; }
-  if (!("BarcodeDetector" in window)) { $("scannerStatus").textContent = "Diese iOS-/Browser-Version bietet BarcodeDetector nicht. Bitte Produkt manuell hinzufügen; ein alternativer Scanner kann später ergänzt werden."; return; }
-  try {
-    const detector = new BarcodeDetector({formats:["ean_13","ean_8","upc_a","upc_e","code_128"]});
-    scanStream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
-    $("scannerVideo").srcObject = scanStream; await $("scannerVideo").play();
-    $("scannerStatus").textContent = "Suche Barcode …";
-    const scan = async () => {
-      if (!scanStream) return;
-      try {
-        const codes = await detector.detect($("scannerVideo"));
-        if (codes.length) {
-          const code = codes[0].rawValue;
-          await stopScanner();
-          $("foodName").value = "";
-          addFood();
-          showToast(`Barcode erkannt: ${code} – Produktname bitte prüfen/eintragen`);
-          $("foodName").focus();
-          return;
-        }
-      } catch (_) {}
-      scanTimer = setTimeout(scan, 350);
-    };
-    scan();
-  } catch (error) {
-    $("scannerStatus").textContent = error.name === "NotAllowedError" ? "Kamerazugriff wurde verweigert. Erlaube Safari den Kamerazugriff in den Einstellungen." : "Kamera konnte nicht gestartet werden. Prüfe die HTTPS-Verbindung und Kameraberechtigung.";
-  }
-});
 $("todayLabel").textContent = new Intl.DateTimeFormat("de-DE",{weekday:"long",day:"numeric",month:"long"}).format(new Date()).toUpperCase();
 
 (async function init() {
