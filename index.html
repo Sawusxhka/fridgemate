@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#183c32">
+  <meta name="description" content="FridgeMate – behalte deine Lebensmittel und Haltbarkeitsdaten im Blick.">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <title>FridgeMate</title>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">🥬</div>
+        <div><div class="brand-name">FridgeMate</div><div class="brand-sub">Dein Vorrat. Im Blick.</div></div>
+      </div>
+      <button class="icon-button" id="settingsBtn" aria-label="Hinweise">ⓘ</button>
+    </header>
+
+    <main>
+      <section class="welcome">
+        <div>
+          <p class="eyebrow" id="todayLabel">DEIN ÜBERBLICK</p>
+          <h1>Hallo! <span>👋</span></h1>
+          <p class="muted">Das sollte bald verbraucht werden.</p>
+        </div>
+      </section>
+
+      <section class="stats" aria-label="Bestandsübersicht">
+        <div class="stat-card"><span class="stat-icon">🧺</span><strong id="totalCount">0</strong><span>Lebensmittel</span></div>
+        <div class="stat-card urgent"><span class="stat-icon">⏳</span><strong id="soonCount">0</strong><span>Bald fällig</span></div>
+        <div class="stat-card expired"><span class="stat-icon">⚠️</span><strong id="expiredCount">0</strong><span>Datum vorbei</span></div>
+      </section>
+
+      <section class="action-row">
+        <button class="primary-button" id="addBtn"><span>＋</span> Lebensmittel hinzufügen</button>
+        <button class="scan-button" id="scanBtn" title="Barcode scannen" aria-label="Barcode scannen">▦</button>
+      </section>
+
+      <section class="inventory-section">
+        <div class="section-heading">
+          <div><p class="eyebrow">DEIN BESTAND</p><h2>Meine Lebensmittel</h2></div>
+          <span class="count-pill" id="visibleCount">0</span>
+        </div>
+        <label class="search-wrap"><span>⌕</span><input id="searchInput" type="search" placeholder="Lebensmittel suchen …" autocomplete="off"></label>
+        <div class="filters" id="locationFilters">
+          <button class="filter active" data-location="Alle">Alle</button>
+          <button class="filter" data-location="Kühlschrank">❄️ Kühlschrank</button>
+          <button class="filter" data-location="Gefrierschrank">🧊 Gefrierfach</button>
+          <button class="filter" data-location="Vorratsschrank">🧺 Vorrat</button>
+        </div>
+        <div class="sort-line"><span>Sortiert nach Ablaufdatum</span><span>Frühestes zuerst ↑</span></div>
+        <div id="foodList" class="food-list"></div>
+        <div id="emptyState" class="empty-state hidden">
+          <div class="empty-emoji">🥑</div>
+          <h3>Noch ist alles leer</h3>
+          <p>Füge dein erstes Lebensmittel hinzu und behalte die Haltbarkeit im Blick.</p>
+          <button class="text-button" id="emptyAddBtn">＋ Lebensmittel hinzufügen</button>
+        </div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="Hauptnavigation">
+      <button class="nav-item active" id="homeNav"><span>⌂</span>Übersicht</button>
+      <button class="nav-item" id="addNav"><span>＋</span>Hinzufügen</button>
+      <button class="nav-item" id="tipsNav"><span>♡</span>Tipps</button>
+    </nav>
+  </div>
+
+  <dialog id="foodDialog" class="modal">
+    <form id="foodForm" method="dialog">
+      <div class="modal-head"><div><p class="eyebrow">LEBENSMITTEL</p><h2 id="dialogTitle">Hinzufügen</h2></div><button type="button" class="close-button" id="closeDialog" aria-label="Schließen">×</button></div>
+      <input type="hidden" id="foodId">
+      <label>Produktname<input id="foodName" required maxlength="80" placeholder="z. B. Frische Milch"></label>
+      <div class="form-grid">
+        <label>Menge<input id="foodQuantity" maxlength="30" placeholder="z. B. 1 Liter"></label>
+        <label>Lagerort<select id="foodLocation"><option>Kühlschrank</option><option>Gefrierschrank</option><option>Vorratsschrank</option></select></label>
+      </div>
+      <label>Mindesthaltbarkeitsdatum / Verbrauchsdatum<input id="foodDate" type="date" required></label>
+      <p class="field-hint">Trage das Datum ein, das auf der Verpackung steht. Bei geöffneten Produkten kann die Haltbarkeit kürzer sein.</p>
+      <label>Notiz (optional)<textarea id="foodNote" rows="2" maxlength="180" placeholder="z. B. bereits geöffnet"></textarea></label>
+      <div class="modal-actions"><button type="button" class="secondary-button hidden" id="deleteBtn">Löschen</button><button type="submit" class="primary-button">Speichern</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="scannerDialog" class="modal">
+    <div class="modal-head"><div><p class="eyebrow">PRODUKT ERKENNEN</p><h2>Barcode scannen</h2></div><button class="close-button" id="closeScanner" aria-label="Schließen">×</button></div>
+    <p class="muted">Richte die Kamera auf den Barcode. Die Erkennung funktioniert, wenn dein Browser die Barcode Detection API unterstützt.</p>
+    <div class="scanner-box"><video id="scannerVideo" playsinline muted></video><div class="scanner-frame"></div></div>
+    <p id="scannerStatus" class="field-hint">Kamerazugriff wird erst nach deiner Zustimmung gestartet.</p>
+    <div class="modal-actions"><button class="secondary-button" id="stopScanner" type="button">Abbrechen</button><button class="primary-button" id="startScanner" type="button">Kamera starten</button></div>
+  </dialog>
+
+  <dialog id="infoDialog" class="modal">
+    <div class="modal-head"><div><p class="eyebrow">GUT ZU WISSEN</p><h2>Hinweise</h2></div><button class="close-button" id="closeInfo">×</button></div>
+    <p>FridgeMate speichert deinen Bestand lokal in diesem Browser auf diesem Gerät. Es wird kein Konto benötigt und es werden keine Daten an einen eigenen Server übertragen.</p>
+    <p><strong>Wichtig:</strong> Ein Mindesthaltbarkeitsdatum ist kein automatisches Wegwerfdatum. Prüfe Lebensmittel zusätzlich mit deinen Sinnen und beachte bei „zu verbrauchen bis“ das angegebene Datum.</p>
+    <p>Die App kann dich in dieser Version nicht zuverlässig im Hintergrund erinnern. Öffne FridgeMate regelmäßig, um die Übersicht zu prüfen.</p>
+    <button class="primary-button full" id="closeInfo2">Verstanden</button>
+  </dialog>
+
+  <dialog id="tipsDialog" class="modal">
+    <div class="modal-head"><div><p class="eyebrow">WENIGER VERSCHWENDEN</p><h2>Kleine Alltagstipps</h2></div><button class="close-button" id="closeTips">×</button></div>
+    <ul class="tips-list">
+      <li><strong>First in, first out:</strong> Stelle ältere Produkte nach vorne.</li>
+      <li><strong>Geöffnet markieren:</strong> Notiere, wenn ein Produkt geöffnet wurde.</li>
+      <li><strong>Datum prüfen:</strong> MHD und Verbrauchsdatum sind nicht dasselbe.</li>
+      <li><strong>Richtig lagern:</strong> Beachte die Lagerhinweise auf der Verpackung.</li>
+    </ul>
+    <button class="primary-button full" id="closeTips2">Alles klar</button>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="./app.js"></script>
+</body>
+</html>
