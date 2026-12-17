@@ -1,8 +1,8 @@
 "use strict";
 const dialog=$("scannerDialog"), video=$("scannerVideo"), statusLine=$("scannerStatus");
 let session,engine;
-function remember({ean,name,quantity,location,kind}){
-  try{localStorage.setItem("fm.product."+ean,JSON.stringify({name,quantity,location,kind}))}catch{}
+function remember({ean,name,packageSize,location,kind}){
+  try{localStorage.setItem("fm.product."+ean,JSON.stringify({name,packageSize,location,kind}))}catch{}
 }
 async function lookup(code){
   try{
@@ -14,29 +14,31 @@ async function lookup(code){
     const response=await fetch("https://world.openfoodfacts.org/api/v2/product/"+code+".json?fields=product_name_de,product_name,brands,quantity",{signal:controller.signal,credentials:"omit",referrerPolicy:"no-referrer"});
     const p=(await response.json()).product;
     const name=p?.product_name_de||p?.product_name;
-    if(name)return {name,quantity:p.quantity,source:"Open Food Facts · ODbL"};
+    if(name)return {name,packageSize:p.quantity,source:"Open Food Facts · ODbL"};
   }catch{}finally{clearTimeout(timeout)}
   return {source:"Kein Treffer oder offline. Namen einmal ergänzen."};
-}
-function dateFrom(text){
-  const found=new Set();
-  for(const match of text.matchAll(/(?<!\d)(\d{1,2})\s*[.\/-]\s*(\d{1,2})\s*[.\/-]\s*(\d{4}|\d{2})(?!\d)/g)){
-    const [,d,m,y]=match, year=y.length===2?"20"+y:y;
-    const iso=year+"-"+m.padStart(2,"0")+"-"+d.padStart(2,"0");
-    const stamp=Date.parse(iso+"T00:00:00Z");
-    if(+year>=2000 && +year<2100 && Number.isFinite(stamp) && new Date(stamp).toISOString().startsWith(iso))found.add(iso);
-  }
-  return found.size===1?[...found][0]:"";
 }
 function frame(dating){
   const w=video.videoWidth,h=video.videoHeight;
   const scale=Math.max(video.clientWidth/w,video.clientHeight/h);
   const width=video.clientWidth*.9/scale,height=video.clientHeight*.34/scale;
   const c=document.createElement("canvas");
-  c.width=Math.min(1200,Math.round(width*(dating?2:1)));c.height=Math.round(height*c.width/width);
+  c.width=Math.min(1600,Math.round(width*(dating?3:1)));c.height=Math.round(height*c.width/width);
   const ctx=c.getContext("2d");
   ctx.drawImage(video,(w-width)/2,(h-height)/2,width,height,0,0,c.width,c.height);
   return c;
+}
+function enhance(canvas) {
+  const ctx=canvas.getContext("2d"),im=ctx.getImageData(0,0,canvas.width,canvas.height),a=im.data;
+  const hist=new Uint32Array(256);
+  for(let i=0;i<a.length;i+=4){const g=(a[i]+2*a[i+1]+a[i+2])>>2; a[i]=a[i+1]=a[i+2]=g; hist[g]++;}
+  const limit=canvas.width*canvas.height*.025;
+  let low=0,high=255,n=0;
+  while(low<255 && (n+=hist[low])<limit)low++;
+  n=0;while(high>0 && (n+=hist[high])<limit)high--;
+  if(high-low>10)for(let i=0;i<a.length;i+=4){const g=Math.max(0,Math.min(255,(a[i]-low)*255/(high-low)));a[i]=a[i+1]=a[i+2]=g;}
+  ctx.putImageData(im,0,0);
+  return canvas;
 }
 function barcode(canvas){
   const {width:w,height:h}=canvas;
@@ -57,7 +59,7 @@ async function ocr(){
   const worker=await Tesseract.createWorker("eng",1,{
     workerPath:url("worker.min.js"),corePath:url("tesseract-core-lstm.wasm.js"),langPath:url(".").replace(/\/$/,""),workerBlobURL:false
   });
-  await worker.setParameters({tessedit_pageseg_mode:"7",tessedit_char_whitelist:"0123456789./- "});
+  await worker.setParameters({tessedit_pageseg_mode:"6",tessedit_char_whitelist:"0123456789./-,: "});
   return worker;
 }
 function stop(){
@@ -66,23 +68,40 @@ function stop(){
   old?.stream?.getTracks().forEach(t=>t.stop());
   video.srcObject=null;
 }
-function finish(s,date=""){
+function finish(s,candidates=[]){
   if(session!==s)return;
   stop();dialog.close();resetForm();
   $("dialogTitle").textContent="Angaben prüfen";
   $("foodName").value=(s.item?.name||"").slice(0,80);
-  $("foodQuantity").value=(s.item?.quantity||"1 Stück").slice(0,30);
+  setQuantity(1);
+  // Old barcode cache may contain text quantities; do not reuse old counts.
+  $("packageSize").value=String(s.item?.packageSize ?? quantityInfo({quantity:s.item?.quantity}).packageSize).slice(0,40);
   if(s.item?.location && activeLocation==="Alle")$("foodLocation").value=s.item.location;
   $("ean").value=s.code||"";
   $("kind").value=s.item?.kind||"MHD";
-  $("foodDate").value=date;
-  $("origin").textContent=[s.code,s.item?.source,"Bitte Datum und Datumsart mit der Packung vergleichen."].filter(Boolean).join(" · ");
+  const origin=[s.code,s.item?.source].filter(Boolean).join(" · ");
+  function pick(candidate) {
+    $("foodDate").value=candidate.iso;
+    $("origin").textContent=[origin,candidate.inferred?"Jahreszahl geschätzt – bitte unbedingt prüfen.":"Datum erkannt – bitte prüfen.","Datumsart mit der Packung vergleichen."].filter(Boolean).join(" · ");
+  }
+  $("origin").textContent=[origin,"Bitte Datum und Datumsart mit der Packung vergleichen."].filter(Boolean).join(" · ");
+  if(candidates.length===1) pick(candidates[0]);
+  if(candidates.length>1){
+    const choices=$("dateChoices");
+    choices.classList.remove("hidden");
+    const label=document.createElement("p");label.textContent="Mehrere mögliche Daten erkannt – bitte das richtige auswählen.";choices.append(label);
+    for(const c of candidates){
+      const button=document.createElement("button");button.type="button";button.className="secondary-button";
+      button.textContent=c.iso.split("-").reverse().join(".")+(c.inferred?" (Jahr geschätzt)":"");
+      button.onclick=()=>{pick(c);choices.classList.add("hidden");};choices.append(button);
+    }
+  }
   foodDialog.showModal();foodDialog.scrollTop=0;
 }
 async function startDate(s,code){
   s.phase="loading";s.code=code;
   $("step").textContent="2 / 2 · Datum";
-  $("guide").textContent="Nur das Datum waagerecht im Rahmen zeigen, z. B. 24.12.2027. Kurz stillhalten.";
+  $("guide").textContent="Datum waagerecht in den Rahmen halten, z. B. 24.12.27 oder 24.12. Auch ohne Jahreszahl möglich.";
   $("skip").textContent="Datum selbst eintragen";
   statusLine.textContent="Erkennung startet …";
   $("product").textContent=code?"Suche Produkt …":"Name später ergänzen";
@@ -94,7 +113,7 @@ async function startDate(s,code){
   try{
     s.worker=await loaded;
     if(session!==s)return;
-    s.phase="date";statusLine.textContent="Suche Datum …";
+    s.phase="date";s.previous="";s.frames=0;statusLine.textContent="Suche Datum …";
     tick(s);
   }catch{if(session===s)statusLine.textContent="Texterkennung nicht verfügbar. Bitte Datum selbst eintragen."}
 }
@@ -104,15 +123,23 @@ async function tick(s){
   if(video.readyState>=2 && video.clientWidth){
     try{
       const c=frame(dating);
-      const value=dating?dateFrom((await s.worker.recognize(c)).data.text):barcode(c);
-      if(session!==s)return;
-      if(value && value===s.previous){
-        s.previous="";
-        if(dating)finish(s,value);else startDate(s,value);
-        return;
+      if(dating){
+        // Alternate contrast-enhanced and raw frames. A single valid reading
+        // is enough to prefill the editable form; nothing is saved automatically.
+        const improved=(s.frames++ % 2===0);
+        await s.worker.setParameters({tessedit_pageseg_mode:improved?"6":"7"});
+        if(session!==s)return;
+        const result=await s.worker.recognize(improved?enhance(c):c);
+        if(session!==s)return;
+        const candidates=dateCandidates(result.data.text);
+        if(candidates.length){finish(s,candidates);return;}
+        statusLine.textContent="Suche Datum … bitte näher heranhalten und auf Schärfe achten.";
+      }else{
+        const value=barcode(c);
+        if(session!==s)return;
+        if(value && value===s.previous){s.previous="";startDate(s,value);return;}
+        s.previous=value;statusLine.textContent=value?"Stillhalten … "+value:"Suche Barcode …";
       }
-      s.previous=value;
-      statusLine.textContent=value?"Stillhalten … "+value:dating?"Suche Datum …":"Suche Barcode …";
     }catch{if(session===s)statusLine.textContent="Erkennung fehlgeschlagen. Bitte manuell ergänzen.";return}
   }
   if(session===s)s.timer=setTimeout(()=>tick(s),dating?450:220);

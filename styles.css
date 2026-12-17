@@ -9,3 +9,9 @@ body,button,input,textarea,select,h1,h2,h3,strong,.brand-name{font-family:system
 #scannerStatus{font-weight:bold;color:#183c32}#product{overflow-wrap:anywhere}
 #scanBtn{font-size:16px;padding:8px}.action-row{padding-inline:14px}
 .app-shell{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
+
+.date-choices{border:1px solid #dfe6df;border-radius:12px;padding:10px;margin-bottom:12px;background:white}
+.date-choices button{margin:3px;min-height:44px}
+.reminder-settings{border-top:1px solid var(--line);margin-top:20px;padding-top:5px}
+.reminder-settings h3{font-size:16px;margin:16px 0 8px}
+.reminder-settings .field-hint{margin-top:10px}

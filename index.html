@@ -17,7 +17,7 @@
         <div class="brand-mark">🥬</div>
         <div><div class="brand-name">FridgeMate</div><div class="brand-sub">Dein Vorrat. Im Blick.</div></div>
       </div>
-      <button class="icon-button" id="settingsBtn" aria-label="Hinweise">ⓘ</button>
+      <button class="icon-button" id="settingsBtn" aria-label="Einstellungen und Erinnerungen">⚙</button>
     </header>
 
     <main>
@@ -76,12 +76,13 @@
       <input type="hidden" id="foodId">
       <label>Produktname<input id="foodName" required maxlength="80" placeholder="z. B. Frische Milch"></label>
       <div class="form-grid">
-        <label>Menge<input id="foodQuantity" maxlength="30" placeholder="z. B. 1 Liter"></label>
+        <label>Anzahl (Stück)<select id="foodQuantity" required><option value="1">1 Stück</option></select></label>
         <label>Lagerort<select id="foodLocation"><option>Kühlschrank</option><option>Gefrierschrank</option><option>Vorratsschrank</option></select></label>
       </div>
+      <label>Packungsgröße (optional)<input id="packageSize" maxlength="40" placeholder="z. B. 500 g oder 1 Liter"></label>
       <label>Datumsart<select id="kind"><option>MHD</option><option>Zu verbrauchen bis</option><option>Bitte prüfen</option></select></label>
 <label>Datum auf der Packung<input id="foodDate" type="date" min="1900-01-01" max="9999-12-31" required></label>
-<input id="ean" type="hidden"><p id="origin"></p>
+<input id="ean" type="hidden"><p id="origin" role="status"></p><div id="dateChoices" class="date-choices hidden"></div>
 <p class="field-hint">Trage das Datum ein, das auf der Verpackung steht. Bei geöffneten Produkten kann die Haltbarkeit kürzer sein.</p>
       <label>Notiz (optional)<textarea id="foodNote" rows="2" maxlength="180" placeholder="z. B. bereits geöffnet"></textarea></label>
       <div class="modal-actions"><button type="button" class="secondary-button hidden" id="deleteBtn">Löschen</button><button type="submit" class="primary-button">Speichern</button></div>
@@ -97,10 +98,20 @@
 <p>Die Bilder bleiben auf deinem Gerät. Unbekannte Barcodes werden bei <a href="https://world.openfoodfacts.org/" target="_blank" rel="noopener">Open Food Facts</a> abgefragt.</p>
 </dialog>
 <dialog id="infoDialog" class="modal">
-    <div class="modal-head"><div><p class="eyebrow">GUT ZU WISSEN</p><h2>Hinweise</h2></div><button class="close-button" id="closeInfo">×</button></div>
-    <p>FridgeMate 1.0 · Produktdaten von Open Food Facts (ODbL). Bei unbekannten Produkten wird die Nummer zur Suche übermittelt. FridgeMate speichert deinen Bestand lokal in diesem Browser auf diesem Gerät. Es wird kein Konto benötigt und es werden keine Daten an einen eigenen Server übertragen.</p>
+    <div class="modal-head"><div><p class="eyebrow">GUT ZU WISSEN</p><h2>Einstellungen</h2></div><button class="close-button" id="closeInfo">×</button></div>
+    <p>FridgeMate 1.1 · Produktdaten von Open Food Facts (ODbL). Bei unbekannten Produkten wird die Nummer zur Suche übermittelt. FridgeMate speichert deinen Bestand lokal in diesem Browser auf diesem Gerät. Es wird kein Konto benötigt und es werden keine Daten an einen eigenen Server übertragen.</p>
     <p><strong>Wichtig:</strong> Ein Mindesthaltbarkeitsdatum ist kein automatisches Wegwerfdatum. Prüfe Lebensmittel zusätzlich mit deinen Sinnen und beachte bei „zu verbrauchen bis“ das angegebene Datum.</p>
-    <p>Die App kann dich in dieser Version nicht zuverlässig im Hintergrund erinnern. Öffne FridgeMate regelmäßig, um die Übersicht zu prüfen.</p>
+    <section class="reminder-settings">
+      <h3>Erinnerungen</h3>
+      <label>Erinnern vor Ablauf<select id="reminderDays"><option value="1">1 Tag vorher</option><option value="3" selected>3 Tage vorher</option><option value="7">7 Tage vorher</option></select></label>
+      <p id="reminderStatus" role="status"></p>
+      <button class="secondary-button full" id="enableReminders">Mitteilungen aktivieren</button>
+      <button class="secondary-button full hidden" id="disableReminders">Mitteilungen deaktivieren</button>
+      <p class="field-hint">Mitteilungen und App-Symbol aktualisieren sich beim Öffnen und während der Nutzung. Ohne Server kann die Web-App nicht zuverlässig im Hintergrund wecken.</p>
+      <h3>Kalender-Erinnerungen</h3>
+      <p>Exportiere zukünftige Ablaufdaten als Kalenderdatei (9 Uhr, mit Vorab-Erinnerung). Nach dem Import kann der Kalender dich auch bei geschlossener App erinnern. Änderungen oder Löschungen werden nicht synchronisiert; frühere Termine ggf. im Kalender entfernen.</p>
+      <button class="secondary-button full" id="exportReminders">Kalenderdatei exportieren (.ics)</button>
+    </section>
     <button class="primary-button full" id="closeInfo2">Verstanden</button>
   </dialog>
 
@@ -116,6 +127,6 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="./index.min.js"></script><script src="./tesseract.min.js"></script><script src="./app.js"></script>
+  <script src="./index.min.js"></script><script src="./tesseract.min.js"></script><script src="./logic.js"></script><script src="./app.js"></script><script src="./reminders.js"></script>
 <script src="./scan.js"></script></body>
 </html>

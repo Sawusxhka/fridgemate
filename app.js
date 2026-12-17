@@ -6,6 +6,15 @@ let toastTimer;
 const $ = (id) => document.getElementById(id);
 const foodDialog = $("foodDialog");
 const foodForm = $("foodForm");
+const qtySelect = $("foodQuantity");
+function setQuantity(count = 1) {
+  qtySelect.replaceChildren();
+  const max = 100;
+  for (let i=1;i<=max;i++) qtySelect.add(new Option(i+" Stück",String(i)));
+  if(count>max) qtySelect.add(new Option(count+" Stück",String(count)));
+  qtySelect.value=String(count);
+}
+setQuantity();
 
 function openDB() {
   return new Promise((resolve, reject) => {
@@ -72,20 +81,21 @@ function showToast(message) {
 }
 async function render() {
   const foods = await getFoods();
-  const expired = foods.filter(f => daysUntil(f.expiry) < 0).length;
-  const soon = foods.filter(f => daysUntil(f.expiry) >= 0 && daysUntil(f.expiry) <= 3).length;
-  $("totalCount").textContent = foods.length;
+  const expired = sumQuantity(foods.filter(f => daysUntil(f.expiry) < 0));
+  const soon = sumQuantity(foods.filter(f => daysUntil(f.expiry) >= 0 && daysUntil(f.expiry) <= 3));
+  $("totalCount").textContent = sumQuantity(foods);
   $("soonCount").textContent = soon;
   $("expiredCount").textContent = expired;
   const query = $("searchInput").value.trim().toLocaleLowerCase("de");
   const visible = foods.filter(f => (activeLocation === "Alle" || f.location === activeLocation) &&
     (f.name.toLocaleLowerCase("de").includes(query) || (f.note || "").toLocaleLowerCase("de").includes(query)))
     .sort((a,b) => a.expiry.localeCompare(b.expiry));
-  $("visibleCount").textContent = visible.length;
+  $("visibleCount").textContent = sumQuantity(visible);
   $("emptyState").classList.toggle("hidden", visible.length !== 0);
   $("foodList").innerHTML = visible.map(food => {
     const urgency = urgencyClass(food.expiry);
-    const quantity = food.quantity ? ` · ${escapeHTML(food.quantity)}` : "";
+    const {count,packageSize} = quantityInfo(food);
+    const quantity = ` · ${count} Stk.${packageSize ? " · "+escapeHTML(packageSize) : ""}`;
     const note = food.note ? ` · ${escapeHTML(food.note)}` : "";
     return `<article class="food-card">
       <div class="food-emoji">${emojiFor(food.name)}</div>
@@ -99,17 +109,18 @@ async function render() {
       </div>
     </article>`;
   }).join("");
+  if(typeof checkReminders==="function") void checkReminders(foods);
   $("foodList").querySelectorAll("[data-edit]").forEach(btn => btn.addEventListener("click", () => editFood(btn.dataset.edit)));
 }
 function resetForm() {
-  foodForm.reset(); $("foodId").value = ""; $("dialogTitle").textContent = "Hinzufügen";
+  foodForm.reset(); setQuantity(); $("dateChoices").replaceChildren(); $("dateChoices").classList.add("hidden"); $("foodId").value = ""; $("dialogTitle").textContent = "Hinzufügen";
   $("deleteBtn").classList.add("hidden"); $("foodLocation").value = "Kühlschrank";
   $("foodDate").value = ""; $("ean").value=""; $("origin").textContent=""; $("kind").value="Bitte prüfen"; $("foodLocation").value=activeLocation==="Alle"?"Kühlschrank":activeLocation;
 }
 function addFood() { resetForm(); foodDialog.showModal(); setTimeout(() => $("foodName").focus(), 100); }
 async function editFood(id) {
   const food = (await getFoods()).find(f => f.id === id); if (!food) return;
-  resetForm(); $("kind").value=food.kind||"Bitte prüfen"; $("ean").value=food.ean||""; $("foodId").value = food.id; $("foodName").value = food.name; $("foodQuantity").value = food.quantity || "";
+  resetForm(); $("kind").value=food.kind||"Bitte prüfen"; $("ean").value=food.ean||""; $("foodId").value = food.id; $("foodName").value = food.name; setQuantity(quantityInfo(food).count); $("packageSize").value=quantityInfo(food).packageSize;
   $("foodLocation").value = food.location; $("foodDate").value = food.expiry; $("foodNote").value = food.note || "";
   $("dialogTitle").textContent = "Bearbeiten"; $("deleteBtn").classList.remove("hidden"); foodDialog.showModal();
 }
@@ -117,7 +128,7 @@ foodForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const id = $("foodId").value || (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`);
   const existing = (await getFoods()).find(f => f.id === id);
-  const food = { id, kind:$("kind").value, ean:$("ean").value, name: $("foodName").value.trim(), quantity: $("foodQuantity").value.trim(),
+  const food = { id, kind:$("kind").value, ean:$("ean").value, name: $("foodName").value.trim(), quantity: Number($("foodQuantity").value), packageSize: $("packageSize").value.trim(),
     location: $("foodLocation").value, expiry: $("foodDate").value, note: $("foodNote").value.trim(),
     createdAt: existing?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() };
   if (!food.name || !food.expiry) return;
@@ -125,7 +136,7 @@ foodForm.addEventListener("submit", async (event) => {
 });
 $("deleteBtn").addEventListener("click", async () => {
   const id = $("foodId").value; if (!id) return;
-  if (confirm("Dieses Lebensmittel wirklich löschen?")) { await deleteFood(id); foodDialog.close(); await render(); showToast("Lebensmittel gelöscht"); }
+  if (confirm("Diesen Eintrag mit allen zugehörigen Stückzahlen wirklich löschen?")) { await deleteFood(id); foodDialog.close(); await render(); showToast("Lebensmittel gelöscht"); }
 });
 $("addBtn").addEventListener("click", addFood);
 $("emptyAddBtn").addEventListener("click", addFood);
@@ -137,7 +148,7 @@ $("locationFilters").querySelectorAll("[data-location]").forEach(btn => btn.addE
   $("locationFilters").querySelectorAll(".filter").forEach(b => b.classList.toggle("active", b === btn));
   render();
 }));
-$("settingsBtn").addEventListener("click", () => $("infoDialog").showModal());
+$("settingsBtn").addEventListener("click", () => { if(typeof updateReminderStatus==="function")updateReminderStatus(); $("infoDialog").showModal(); });
 $("closeInfo").addEventListener("click", () => $("infoDialog").close());
 $("closeInfo2").addEventListener("click", () => $("infoDialog").close());
 $("tipsNav").addEventListener("click", () => $("tipsDialog").showModal());
@@ -152,7 +163,7 @@ $("todayLabel").textContent = new Intl.DateTimeFormat("de-DE",{weekday:"long",da
     db = await openDB();
     await render();
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-      navigator.serviceWorker.register("./sw.js").catch(() => {});
+      navigator.serviceWorker.register("./sw.js").then(()=>{if(typeof checkReminders==="function") void checkReminders();}).catch(() => {});
     }
   } catch (error) {
     $("emptyState").classList.remove("hidden");
